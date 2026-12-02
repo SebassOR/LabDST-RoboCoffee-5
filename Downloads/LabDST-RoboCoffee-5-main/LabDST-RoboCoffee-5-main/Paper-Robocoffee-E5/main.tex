@@ -1,0 +1,637 @@
+% =====================================================================
+% Equipo 1 -- Tercer corte (enfoque: estimacion de orientacion / yaw)
+% Todo lo que aparece en rojo con \tbd{...} es un dato que el equipo debe
+% completar o confirmar. No se inventaron datos.
+% Compilar: pdflatex -> bibtex -> pdflatex -> pdflatex
+% Archivos necesarios: bibliography.bib. Carpeta Figures/ con:
+% RoboCoffee.PNG, driftYaw.png, ExplodedRobot.PNG, RoboCoffeeFinal.png,
+% lab.png, flujo_filtro_kalman_yaw.png, fig1_yaw_vs_time_trial5.png
+% =====================================================================
+\documentclass[journal]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,shapes.geometric}
+\usepackage{url}
+\usepackage{lineno}
+
+% Marcador visible de pendientes del equipo. Antes de la entrega final,
+% busquen "\tbd" y eliminen todos.
+\newcommand{\tbd}[1]{\textcolor{red}{[#1]}}
+\DeclareMathOperator{\wrap}{wrap}
+
+\begin{document}
+
+\title{Gyroscope--Magnetometer Fusion for Yaw Estimation of the RoboCoffee Delivery Robot}
+
+\author{Emilio~Cardona~Estrada, Luz~Andrea~Salgado~Vidal, Adolfo~de~Jes\'us~Garay~L\'opez, Jos\'e~Sebasti\'an~Gonz\'alez~Ortega, Jorge~A.~Lizarraga, Graciela~Baca, Luis~Enrique~Gonz\'alez-Jim\'enez, and~Luis~F.~Luque-Vega%
+\thanks{The authors are with the Department of Technological and Industrial Processes, ITESO, Tlaquepaque 45604, Jalisco, Mexico.}}
+
+\markboth{LabDST RoboCoffee, ITESO, Fall 2026}%
+{Cardona Estrada \MakeLowercase{\textit{et al.}}: Yaw Estimation for RoboCoffee}
+
+\maketitle
+\linenumbers \renewcommand\linenumberfont{\color{gray!20}\tiny}
+\setlength{\linenumbersep}{3pt}
+
+\begin{abstract}
+Low-cost differential-drive robots can deliver beverages in cafeterias, but they must keep an accurate heading to reach the right table. The OAK9 demonstrator of the RoboCoffee project estimates its yaw by integrating the gyroscope of an MPU6050, so the gyroscope bias makes the heading drift by several degrees. This work proposes a two-state Kalman filter that fuses the yaw rate of the MPU6050, read by an ESP32, with the absolute heading of an MPU9250 magnetometer, read by a Raspberry Pi Pico W, and estimates both the yaw and the gyroscope bias. The magnetometer is calibrated with a min--max method on the assembled robot, and measurements corrupted by magnetic disturbances are rejected with an innovation gate. The estimator runs on an Intel Edison, which also hosts the worker and customer web pages. Over 8 experimental trials, the estimator limited the heading drift to $0.6 \pm 0.18~^\circ/\text{min}$ and the RMS yaw error to $2.4 \pm 0.53^\circ$, slightly above the $2^\circ$ target, while the final position error ($4.0 \pm 0.91$~cm) and loop time ($45.0 \pm 6.5$~ms) highlight remaining tuning targets. Future work addresses yaw accuracy, arrival distance, and link latency.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Service robotics, beverage delivery, yaw estimation, Kalman filter, magnetometer, inertial measurement unit, differential-drive robot.
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}\label{sec:intro}
+\IEEEPARstart{A}{utonomous} mobile robots are increasingly deployed in commercial and educational environments to perform routine service tasks that traditionally rely on human labor. In the hospitality sector, food and beverage service---repetitive, time-sensitive, and physically demanding---has become one of the most active application domains for service robotics.
+
+The motivation for automating cafeteria service extends beyond convenience. Waitstaff are routinely exposed to repetitive strain, and elevated stress, anxiety, and physical fatigue among restaurant and caf\'e employees have been documented, effects that intensify during peak-demand periods~\cite{naranjo2024tiago}. Meanwhile, customers expect fast and consistent service, and food-service businesses face pressure to reduce labor costs and absorb demand spikes~\cite{abdulkareem2019waiter}. The COVID-19 pandemic further pushed the catering industry toward contactless, automated delivery as a matter of operational continuity~\cite{lin2021takeout}.
+
+\subsection{Problem Statement}
+The RoboCoffee project uses the OAK9 demonstrator, a differential-drive robot that carries one beverage per trip. The robot estimates its heading by integrating the yaw rate of an MPU6050 gyroscope, which has no absolute reference. Any residual bias is integrated as well, so the yaw error grows with time and the robot loses several degrees of orientation. Over a route of length $L$, a heading error $\Delta\psi$ produces a lateral deviation of approximately $L\sin\Delta\psi$, which can lead the robot to miss the target table or collide with obstacles in human-populated corridors. The heading of the OAK9 therefore cannot be trusted over long operation periods.
+
+\subsection{Demonstrator Analysis}
+The OAK9 is the reference robot of the RoboCoffee project. Table~\ref{tab:functions} summarizes its subsystems, and Fig.~\ref{fig:exploded} shows its functional breakdown. Its locomotion relies on a differential-drive base whose motion is restricted to straight segments with slight turns. Its computing architecture is distributed. An Intel Edison~\cite{edisonds} acts as the host of the system and hosts the worker and customer web pages. It receives data from two microcontrollers: an ESP32~\cite{esp32ds}, which reads an MPU6050 inertial measurement unit~\cite{mpu6050ds}, the motor encoders, and the battery state, and a Raspberry Pi Pico W, based on the RP2040~\cite{rp2040ds}, which reads the magnetometer of an MPU9250 module~\cite{mpu9250ds} and a limit switch that detects the cup, and drives the servos that hold it. The robot is powered by two 18650 lithium-ion cells.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.9\columnwidth]{Figures/RoboCoffee.PNG}
+\caption{Functional breakdown of the OAK9 demonstrator.}
+\label{fig:exploded}
+\end{figure}
+
+\begin{table*}[!t]
+\centering
+\caption{Function Matrix of the OAK9 Demonstrator}
+\label{tab:functions}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l X X X X X@{}}
+\toprule
+Subsystem & Function & Input & Output & Limitation & Relation to this work \\
+\midrule
+Locomotion & Move the robot between the bar and the tables & Wheel speed commands & Linear and angular motion & Straight segments with slight turns; wheel slip is possible & Its rotation is what the estimator must track \\
+Host (Intel Edison) & Host the worker and customer web pages; run the yaw estimator & Data from the ESP32 and the Pico W & Web service, yaw estimate $\hat\psi$ & Single point of failure; shares its CPU between web service and estimator & Host of the yaw-estimation loop \\
+Sensor hub (ESP32) & Read inertial, odometry, and battery data & MPU6050, encoders, battery voltage & Yaw rate, wheel increments, battery state & Wireless/serial link adds latency and jitter & Source of the yaw rate and of the optional odometry \\
+Sensing (MPU6050) & Measure acceleration and angular rate & Motion of the chassis & Specific force, angular rate & Orientation only (no absolute heading); yaw drifts by several degrees & Source of the yaw rate; its bias must be estimated \\
+Sensing and actuation (Pico W) & Read the magnetometer and the limit switch; drive the servos & Magnetic field, switch state, commands & Field vector, cup presence, servo PWM & Magnetometer is sensitive to motors, batteries, and ferrous structures & Absolute heading reference \\
+Power (2$\times$18650) & Supply all subsystems & Charge & Stable bus voltage & Finite autonomy & Must supply the Edison, the ESP32, the Pico W, the servos, and the sensors \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+Table~\ref{tab:observations} turns the observed limitations into evidence and opportunities, and Fig.~\ref{fig:tree} organizes them in a problem tree whose root cause is the one addressed by this work.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.9\columnwidth]{Figures/driftYaw.png}
+\caption{Graphing of yaw and X--Y position; the drift on yaw is visible.}
+\label{fig:graph}
+\end{figure}
+
+\begin{table}[!t]
+\centering
+\caption{Observations of the OAK9 Demonstrator}
+\label{tab:observations}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}X X X@{}}
+\toprule
+Observation & Evidence or measurement & Opportunity \\
+\midrule
+The yaw obtained from the gyroscope drifts by several degrees & As seen in Fig.~\ref{fig:graph}, the error keeps growing even if the OAK9 is not rotating. & Gyroscope--magnetometer fusion \\
+Heading depends only on integration; wheels may slip & The OAK9 fell short of the desired distance by 5~cm on average in physical tests. & Odometry calibration \\
+One item per trip & Evaluated module capacity: max.\ 1 cup on the module. & Multi-item tray \\
+Finite battery autonomy & Estimated runtime per charge: about 12.6~h (power-budget estimate, not measured). & Energy management \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=4mm and 2mm,
+  box/.style={draw, rounded corners, align=center, minimum height=6mm, text width=2.1cm},
+  >=Stealth]
+\node[box, fill=gray!15] (eff) {Route deviation and failed deliveries};
+\node[box, below=of eff] (core) {Yaw error grows with time};
+\node[box, below left=6mm and -8mm of core] (c1) {No absolute heading reference};
+\node[box, below right=6mm and -8mm of core, fill=blue!10] (c2) {\textbf{Root cause:} open-loop integration of the gyroscope bias};
+\node[box, below=of c1] (c3) {Wheel slip and magnetic disturbances};
+\draw[->] (core) -- (eff);
+\draw[->] (c1) -- (core);
+\draw[->] (c2) -- (core);
+\draw[->] (c3) -- (c1);
+\end{tikzpicture}
+\caption{Problem tree of heading estimation with the OAK9 demonstrator. The highlighted root cause is the one addressed by the estimator.}
+\label{fig:tree}
+\end{figure}
+
+\subsection{Selected Opportunity}
+Table~\ref{tab:opportunities} compares the opportunities of Table~\ref{tab:observations}. Each one is scored from 1 (low) to 5 (high) on its impact on service, its feasibility within the semester, its cost (5 = lowest cost), and the possibility of measuring it. Gyroscope--magnetometer fusion obtains the highest score because it acts directly on the root cause of Fig.~\ref{fig:tree}, reuses the MPU6050 that the OAK9 already has, adds only a low-cost magnetometer, and its effect can be measured as yaw error and drift rate.
+
+\begin{table}[!t]
+\centering
+\caption{Opportunity Selection Matrix}
+\label{tab:opportunities}
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Opportunity & Impact & Feasib. & Cost & Measur. & Total \\
+\midrule
+Gyro--magnetometer fusion & 5 & 4 & 4 & 5 & \textbf{18} \\
+Odometry calibration & 3 & 5 & 5 & 3 & 16 \\
+Multi-item tray & 4 & 2 & 3 & 4 & 13 \\
+Energy management & 3 & 3 & 3 & 4 & 13 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Research Question and Objectives}
+The research question of this work is: can a Kalman filter that fuses the gyroscope of an MPU6050 with an MPU9250 magnetometer keep the yaw error of the OAK9 demonstrator below $2^\circ$ (RMS) over $8$ min of operation or a route of $4$ m, without the drift observed with gyroscope integration alone?
+
+The general objective is to design and validate a yaw estimator for the OAK9 based on gyroscope--magnetometer fusion. The specific objectives are:
+\begin{enumerate}
+    \item To characterize the drift of the MPU6050 yaw and the noise and magnetic disturbances of the MPU9250 magnetometer on the OAK9.
+    \item To design the magnetometer calibration and the two-state Kalman filter, and to implement them on the Intel Edison using the data of the ESP32 and the Raspberry Pi Pico W.
+    \item To validate a yaw error of at most $2^\circ$ over $8$ consecutive experimental trials, comparing gyroscope only, a complementary filter, and the Kalman filter.
+\end{enumerate}
+
+This work contributes a low-cost heading estimator for a differential-drive robot, built from hobby-grade sensors, together with a calibration and tuning method based on measured noise parameters and a set of microtests to validate it.
+
+% =====================================================================
+\subsection{Related Work}
+Simple delivery robots for restaurants usually follow predefined paths and carry the order on a passive tray; they are inexpensive and easy to deploy~\cite{abdulkareem2019waiter}, and low-cost experimental platforms of this kind lower the barrier to studying autonomous navigation~\cite{paul2017education}. Conversely, mobile-manipulator solutions with richer perception, such as the TIAGo-based system of Naranjo-Campos et al.~\cite{naranjo2024tiago}, achieve high overall task success (93.7\%) but report their weakest performance in real-time table-state recognition (86.3\%) and below-average ratings for sociability and service speed. Trained takeout-automation robots~\cite{lin2021takeout} further show that more sophisticated platforms increase implementation complexity and cost.
+
+The estimation of the orientation of mobile robots has been studied extensively. The Kalman filter~\cite{kalman1960} is the standard recursive estimator for linear systems with Gaussian noise. Barshan and Durrant-Whyte~\cite{barshan1995inertial} studied inertial navigation for mobile robots and the errors of low-cost inertial sensors. Borenstein and Feng~\cite{borenstein1996odometry} characterized the systematic errors of odometry in differential-drive robots and proposed the UMBmark test. Attitude filters that fuse inertial and magnetic measurements include the nonlinear complementary filters of Mahony et al.~\cite{mahony2008complementary} and the gradient-descent filter of Madgwick~\cite{madgwick2010}, both designed for full three-dimensional attitude. The accuracy of a magnetometer heading depends on calibration, for which Foster and Elkaim~\cite{foster2008magcal} presented a two-step procedure that includes non-orthogonal axes. Table~\ref{tab:related} compares these works.
+
+\begin{table*}[!t]
+\centering
+\caption{Comparison of Related Work}
+\label{tab:related}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l l X X X@{}}
+\toprule
+Reference & Scope & Method & Absolute heading reference & Gap with respect to RoboCoffee \\
+\midrule
+\cite{kalman1960} & General estimation theory & Recursive linear filter & Depends on the measurement model & Must be instantiated and tuned for the OAK9 sensors \\
+\cite{barshan1995inertial} & Mobile robots & Inertial navigation and sensor error analysis & The reference system & More expensive industrial sensors \\
+\cite{borenstein1996odometry} & Differential-drive robots & Odometry error model and UMBmark & None (odometry only) & Odometry drifts with wheel slip; needs an absolute reference \\
+\cite{mahony2008complementary} & 3-D attitude & Nonlinear complementary filter on SO(3) & Magnetometer (optional) & General 3-D formulation; not specialized to planar yaw \\
+\cite{madgwick2010} & 3-D attitude & Gradient-descent orientation filter & Magnetometer & No explicit bias estimate or disturbance gate for a robot with motors \\
+\cite{foster2008magcal} & Magnetometer calibration & Two-step calibration with non-orthogonal axes & Calibration only & Does not address filtering or motor interference \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+Most of these works address general three-dimensional attitude or a single error source. The gap addressed here is a low-cost planar yaw estimator for a small differential-drive delivery robot that estimates the gyroscope bias, rejects magnetic disturbances produced by the robot itself, and runs on a low-cost embedded host fed by hobby-grade sensors~\cite{paul2017education}.
+
+% =====================================================================
+\subsection{Industrial Engineering and Operational Process Analysis}
+A time study of the ten operations of a local cafeteria's beverage service identified beverage preparation as the bottleneck ($T_c=94.19$~s, service rate $\mu=0.0106$~orders/s, i.e., 38.22~beverages/h). The takt time is 137.6~s/unit against a demand of 375~units/day, so the average daily capacity (547.8~units/day) meets demand, but peak windows do not. In an $M/M/1$ model for the midday recess (12:00--13:30), the arrival rate is $\lambda=34.40$~orders/h ($0.009555$~orders/s), which gives
+\begin{equation}
+\rho = \frac{\lambda}{\mu} = \frac{0.009555}{0.010617} = 0.90,
+\end{equation}
+which exceeds the 85\% threshold.\label{ln:exceed} The queue reaches $L_q=8.1$ orders and the expected waiting time is $W_q=14.13$~min, above the 5~min satisfaction standard. Value stream mapping shows that an attendant travels 164~m per delivery cycle through human-populated corridors; an autonomous platform reduces the localized transit to 28~m and frees the waitstaff for preparation tasks.
+
+The overall equipment effectiveness (OEE) is $86.5\%$ (availability $94.12\%$, performance $93.33\%$, quality $98.5\%$). The quality rate depends on reaching the correct table: a heading error $\Delta\psi$ over a route of length $L$ gives $\Delta y\approx L\sin\Delta\psi$, so an uncorrected error of $3^\circ$ over the $4$~m route yields about $21$~cm, enough to miss the table or require manual correction. A drift-free yaw estimate therefore protects the quality rate and the delivery-time target ($<90$~s).
+
+% =====================================================================
+\section{Materials and Methods} \label{sec:M&M}
+
+\subsection{Materials}
+The system is built around an Intel Edison~\cite{edisonds}, the host of RoboCoffee, which hosts the worker and customer web pages and runs the yaw estimator. Two microcontrollers feed it. The ESP32~\cite{esp32ds} reads the gyroscope of an MPU6050~\cite{mpu6050ds}, the motor encoders, and the battery voltage. The Raspberry Pi Pico W, based on the RP2040 dual-core microcontroller~\cite{rp2040ds}, reads the three-axis magnetometer of an MPU9250 module~\cite{mpu9250ds} and a limit switch that indicates the presence of the cup, and drives the servos that hold it. Each inertial or magnetic sensor is connected to its microcontroller through the inter-integrated circuit (I$^2$C) bus. The magnetometer is mounted on a non-ferromagnetic bracket away from the motors, the battery, and the power cables. Wheel encoders are optional for the estimator and provide an additional heading measurement. The microcontrollers publish their samples as timestamped MQTT messages over the local Wi-Fi network to a broker running on the Edison. Table~\ref{tab:bom} summarizes the bill of materials.
+
+\label{ln:mpu}The yaw rate is taken from the MPU6050 on the ESP32, rather than from the gyroscope integrated in the MPU9250 module, because the MPU6050 is mounted near the chassis rotation center alongside the existing ESP32 odometry firmware of the OAK9, whereas the MPU9250 is isolated on an elevated bracket away from motor and battery interference. Using the MPU9250 gyroscope would place both sensors on the same board and remove the inter-board synchronization problem discussed in Section~\ref{sec:discussion}; this alternative is evaluated in microtest M6 (Table~\ref{tab:microtests}).\label{ln:mpuend}
+
+\begin{table*}[!t]
+\centering
+\caption{Summary Bill of Materials of the RoboCoffee Electronics}
+\label{tab:bom}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l c X l l@{}}
+\toprule
+Component & Qty. & Technical description & Manufacturer & Origin \\
+\midrule
+Intel Edison & 1 & Dual-core Atom plus Quark MCU, Wi-Fi/BT; host of the web pages and the estimator & Intel & USA \\
+ESP32 & 1 & Dual-core MCU, Wi-Fi/BT; reads the MPU6050, the encoders, and the battery voltage & Espressif Systems & China \\
+Raspberry Pi Pico W & 1 & RP2040 dual-core MCU, Wi-Fi (CYW43439); reads the magnetometer and the limit switch, drives the servos & Raspberry Pi Ltd & United Kingdom \\
+MPU6050 & 1 & 3-axis gyroscope and accelerometer, I$^2$C & InvenSense & USA \\
+MPU9250 (magnetometer) & 1 & 3-axis digital compass, I$^2$C & InvenSense & USA \\
+Limit switch (SW1) & 1 & SPDT switch that detects the presence of the cup & Omron & Japan \\
+Servos (M1, M2) & 2 & Hold the cup, PWM controlled by the Pico W, 4.8--6~V & TowerPro & China \\
+Motor encoders & 2 & Wheel increments $\Delta s_{L,R}$ & HC Sensor & China \\
+Battery pack & 1 & 2$\times$18650 Li-ion cells in series, nominal 7.4~V 3400~mAh & Panasonic & Japan \\
+2S charger / BMS & 1 & Charger and protection for the 2-cell pack, powered from USB-C  & Unknown & China \\
+Power connector & 1 & USB-C plug & Amphenol ICC & China \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Preliminary Architecture}
+Fig.~\ref{fig:architecture} shows the architecture of the system. The ESP32 collects the yaw rate $\omega_{z,m}$ of the MPU6050, the wheel increments $\Delta s_{L,R}$, and the battery state $V_{bat}$. The Pico W collects the magnetic field vector $\mathbf{m}$ and the state of the cup limit switch, and drives the servos. The Edison calibrates and filters the magnetometer data, runs the Kalman filter, and outputs the yaw estimate $\hat\psi$ to the navigation layer, while it also serves the web pages. Because the two sensors reach the Edison through different links, each sample is timestamped at its microcontroller so that the filter can compensate for the transport delay.
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=Stealth,
+  blk/.style={draw, rounded corners, align=center, minimum height=8mm, text width=2.2cm},
+  mcu/.style={draw, rounded corners, thick, align=center, minimum height=12mm, text width=3cm, fill=gray!10},
+  host/.style={draw, rounded corners, thick, align=center, minimum height=3.2cm, text width=3.2cm, fill=blue!8}]
+% --- ESP32 branch
+\node[blk] (imu)  at (0,2.2)  {MPU6050\\gyro / accel};
+\node[blk] (enc)  at (0,0.9)  {Motor\\encoders};
+\node[blk] (batm) at (0,-0.4) {Battery\\voltage 7.4~V};
+\node[mcu] (esp)  at (4.6,0.9) {\textbf{ESP32}\\sensor hub};
+% --- Pico W branch
+\node[blk] (mag) at (0,-2.4) {MPU9250\\magnetometer};
+\node[blk] (lim) at (0,-3.7) {Limit switch\\(cup presence)};
+\node[mcu] (pico) at (4.6,-3.05) {\textbf{Raspberry Pi Pico W}\\(RP2040)};
+\node[blk] (srv) at (4.6,-5.3) {Servos\\(cup holder)};
+% --- Host
+\node[host] (edi) at (9.6,-1.1) {\textbf{Intel Edison (host)}\\ Calibration, gate,\\ Kalman filter\\[1mm] Worker and customer\\ web pages};
+\node[blk] (out) at (13.6,-1.1) {Yaw $\hat\psi$ to navigation};
+% --- Sensors to ESP32
+\draw[->] (imu.east)  -- node[above, sloped]{$\omega_{z,m}$} (esp.west);
+\draw[->] (enc.east)  -- node[above]{$\Delta s_{L,R}$} (esp.west);
+\draw[->] (batm.east) -- node[below, sloped]{$V_{bat}$} (esp.west);
+% --- Sensors to Pico W
+\draw[->] (mag.east) -- node[above, sloped]{$\mathbf m$} (pico.west);
+\draw[->] (lim.east) -- node[below, sloped]{switch} (pico.west);
+% --- Pico W to servos
+\draw[->] (pico.south) -- node[right]{PWM} (srv.north);
+% --- Microcontrollers to Edison
+\draw[->] (esp.east)  -| node[above, pos=.25]{$\omega_{z,m}$, $\Delta s_{L,R}$, $V_{bat}$ (Wi-Fi)} (edi.north);
+\draw[->] (pico.east) -| node[below, pos=.25]{$\mathbf m$, cup state (Wi-Fi)} (edi.south);
+% --- Output
+\draw[->] (edi) -- (out);
+\end{tikzpicture}
+\caption{Architecture of the RoboCoffee system. The Intel Edison is the host: it receives the data of the ESP32 and of the Raspberry Pi Pico W, runs the yaw estimator, and serves the worker and customer web pages. The Pico W also drives the servos that hold the cup. All links to the Edison use Wi-Fi; the power branch is shown in Fig.~\ref{fig:circuit}.}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{Estimation Objective}
+Let $\psi$ be the yaw angle of the robot with respect to geographic north, positive counterclockwise, and let $\wrap(\alpha)=\operatorname{atan2}(\sin\alpha,\cos\alpha)$ map any angle to $(-\pi,\pi]$. The MPU6050 gyroscope measures the yaw rate with a slowly varying bias,
+\begin{equation}
+\omega_{z,m} = \omega_z + b + n_g, \qquad \dot b = n_b,
+\label{eq:gyro}
+\end{equation}
+where $b$ is the bias, $n_g$ is white noise of spectral density $\sigma_g^2$, and $n_b$ is the noise that drives the bias as a random walk, of variance $\sigma_b^2$. Integrating $\omega_{z,m}$ without compensating $b$ gives a yaw error that grows linearly with time for a constant residual bias $\delta b$,
+\begin{equation}
+e_\psi(t) \approx \delta b\, t + \int_0^t n_g\,d\tau,
+\label{eq:drift}
+\end{equation}
+which explains the loss of orientation observed on the OAK9. The objective is to obtain an estimate $\hat\psi$ and $\hat b$ such that $|\hat\psi-\psi| \leq 2^\circ$, using the magnetometer as an absolute reference. Since the OAK9 moves on a flat floor, roll and pitch are close to zero and the problem reduces to one dimension. If the floor has ramps, the magnetometer reading must be tilt-compensated with the roll and pitch obtained from the accelerometer of the MPU6050.
+
+\subsection{Magnetometer Calibration and Conditioning}
+The raw magnetic field $\mathbf{m}_{raw}$ is distorted by hard-iron effects (constant offsets from the motors, the battery, and the structure) and soft-iron effects (distortion of the field). For the planar case, the simple min--max calibration is used:
+\begin{equation}
+b_i = \frac{m_{i,\max}+m_{i,\min}}{2}, \quad
+r_i = \frac{m_{i,\max}-m_{i,\min}}{2}, \quad
+s_i = \frac{\bar r}{r_i},
+\label{eq:magcal}
+\end{equation}
+for $i\in\{x,y\}$, with $\bar r=(r_x+r_y)/2$, and the calibrated components are $m_{c,i}=s_i\,(m_{i}-b_i)$. The extremes are collected by rotating the assembled robot in place several turns, with motors and battery included. If the min--max method is not sufficient, an ellipse or ellipsoid will be fitted by least squares~\cite{foster2008magcal}. Noise is reduced by filtering the vector components, never the angle, to avoid the discontinuity at $\pm\pi$: a median of 3--5 samples removes spikes, and an exponential moving average (EMA) with coefficient $\beta$ smooths the signal,
+\begin{equation}
+\hat{\mathbf m}_k = \beta\,\hat{\mathbf m}_{k-1} + (1-\beta)\,\mathbf m_{c,k}.
+\label{eq:ema}
+\end{equation}
+The magnetic heading is
+\begin{equation}
+\psi_{mag} = \operatorname{atan2}\!\left(-\hat m_{y},\, \hat m_{x}\right) + \delta,
+\label{eq:psimag}
+\end{equation}
+where $\delta$ is the local magnetic declination, taken from the World Magnetic Model for Guadalajara. The signs of \eqref{eq:psimag} depend on the mounting of the axes and are validated by rotating the robot counterclockwise, which must increase both $\psi_{mag}$ and the integrated gyroscope yaw.
+
+\subsection{Kalman Filter}
+A two-state linear Kalman filter~\cite{kalman1960} estimates the state $\mathbf{x}_k=[\psi_k\;\; b_k]^\top$ using the gyroscope as the input $u_k=\omega_{z,m}$. With sampling period $\Delta t$, the prediction step is
+\begin{equation}
+\hat{\mathbf x}_k^- = \mathbf F\,\hat{\mathbf x}_{k-1} + \mathbf B\,u_k, \quad
+\mathbf P_k^- = \mathbf F\,\mathbf P_{k-1}\mathbf F^\top + \mathbf Q,
+\label{eq:predict}
+\end{equation}
+\begin{equation}
+\mathbf F=\begin{bmatrix}1 & -\Delta t\\ 0 & 1\end{bmatrix},\quad
+\mathbf B=\begin{bmatrix}\Delta t\\ 0\end{bmatrix},
+\end{equation}
+\begin{equation}
+\mathbf Q=\begin{bmatrix}
+\sigma_g^2\Delta t + \sigma_b^2\dfrac{\Delta t^3}{3} & -\sigma_b^2\dfrac{\Delta t^2}{2}\\[2mm]
+-\sigma_b^2\dfrac{\Delta t^2}{2} & \sigma_b^2\Delta t
+\end{bmatrix}.
+\label{eq:Q}
+\end{equation}
+After the prediction, $\hat\psi_k^-$ is wrapped to $(-\pi,\pi]$. Whenever a new magnetometer sample is available, the measurement is $z_k=\psi_{mag}$ with $\mathbf H=[1\;\;0]$, and the correction step is
+\begin{equation}
+\begin{gathered}
+y_k = \wrap\!\left(z_k - \hat\psi_k^-\right), \qquad
+S_k = \mathbf H\mathbf P_k^-\mathbf H^\top + R,\\
+\mathbf K_k = \mathbf P_k^-\mathbf H^\top S_k^{-1},\\
+\hat{\mathbf x}_k = \hat{\mathbf x}_k^- + \mathbf K_k\,y_k, \qquad
+\mathbf P_k = (\mathbf I-\mathbf K_k\mathbf H)\mathbf P_k^-.
+\end{gathered}
+\label{eq:update}
+\end{equation}
+The $\wrap$ operator in the innovation $y_k$ is indispensable; without it, the filter diverges when the heading crosses $\pm180^\circ$. Because the motors of the OAK9 generate magnetic fields, the measurement is accepted only if it passes the innovation gate
+\begin{equation}
+\frac{y_k^2}{S_k} < \gamma,
+\label{eq:gate}
+\end{equation}
+with $\gamma\approx 9$ (about $3\sigma$); otherwise the correction is skipped and only the prediction is used. The measurement noise $R$ can also be inflated when the motor current is high.
+
+If the wheel encoders are available, the odometric heading
+\begin{equation}
+\psi_{enc,k} = \psi_{enc,k-1} + \frac{\Delta s_R - \Delta s_L}{b_w}
+\label{eq:enc}
+\end{equation}
+is incorporated as a second measurement with its own variance $R_{enc}$, where $\Delta s_R$ and $\Delta s_L$ are the distances traveled by the right and left wheels, and $b_w$ is the distance between the wheels. Since odometry drifts with wheel slip~\cite{borenstein1996odometry}, it complements but does not replace the magnetometer. When the robot is stopped, the gyroscope reading is used to update the bias (zero-velocity update).
+
+The parameters are measured rather than assumed: $\sigma_g^2$ from the gyroscope variance with the robot stationary and motors off; $\sigma_b^2$ from the Allan variance of the gyroscope or tuned empirically; and $R=\sigma_{mag}^2$ from the variance of $\psi_{mag}$ with the robot stationary and motors on. Before starting, the gyroscope is averaged for about 2~s with the robot stationary to initialize $\hat b$.
+
+As baselines, a gyroscope-only integration and a complementary filter,
+\begin{multline}
+\hat{\psi}_k = \wrap\!\Big(\hat{\psi}_{k-1} + (\omega_z - \hat{b})\Delta t \\
++ (1-\alpha)\,\wrap\big(\psi_{\mathrm{mag}} - \hat{\psi}_{k-1} - (\omega_z - \hat{b})\Delta t\big)\Big),
+\label{eq:comp}
+\end{multline}
+with $\alpha=\tau/(\tau+\Delta t)$, are compared with the Kalman filter~\cite{mahony2008complementary}.
+
+\subsection{Estimation Algorithm}
+Algorithm~\ref{alg:kf} summarizes the loop. The gyroscope is sampled at 100~Hz by the ESP32 and the magnetometer at 15~Hz by the Pico W, so the prediction runs at every cycle and the correction only when a new magnetic sample is available. The filter runs on the Intel Edison, whose computational capacity is far above what a two-state filter requires, although it is shared with the web service; the link latency and the compute time (M5) are reported separately in Table~\ref{tab:status}.
+
+\begin{algorithm}[!t]
+\caption{Yaw estimation loop}
+\label{alg:kf}
+\begin{algorithmic}[1]
+\State Initialize $\Delta t$, $R$, $\sigma_g^2$, $\sigma_b^2$, $\gamma$
+\State Calibrate gyroscope bias $\hat b$ with the robot stationary
+\State Load magnetometer calibration $b_i$, $s_i$, $\delta$
+\State $\hat\psi \gets \psi_{mag}$ (first sample)
+\Loop \ every $\Delta t$
+  \State Read $\omega_{z,m}$ (MPU6050, received from the ESP32)
+  \State $\hat\psi^- \gets \wrap\big(\hat\psi + (\omega_{z,m}-\hat b)\Delta t\big)$; $\mathbf P^- \gets \mathbf F\mathbf P\mathbf F^\top+\mathbf Q$
+  \If{new magnetometer sample}
+    \State Read $\mathbf m$ (MPU9250, received from the Pico W); calibrate and filter it
+    \State $z \gets \psi_{mag}$ by \eqref{eq:psimag}; $y \gets \wrap(z-\hat\psi^-)$; $S \gets P^-_{11}+R$
+    \If{$y^2/S < \gamma$}
+      \State $\mathbf K \gets \mathbf P^-\mathbf H^\top/S$
+      \State $\hat{\mathbf x} \gets \hat{\mathbf x}^- + \mathbf K y$; $\mathbf P \gets (\mathbf I-\mathbf K\mathbf H)\mathbf P^-$
+    \EndIf
+  \EndIf
+  \State Output $\hat\psi$
+\EndLoop
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Power Budget and Interface}
+The robot is powered by a single 2$\times$18650 pack (nominal 7.4~V, about 6.0--8.4~V from discharged to full). Two buck converters derive the supplies: a 5~V rail for the logic boards (Intel Edison, ESP32, and the Pico W through its VSYS pin~\cite{rp2040ds,picowds}) and an independent 5~V rail for the servos, which operate between 4.8 and 6~V. The internal regulator of the Pico W supplies the 3.3~V rail of the magnetometer. Buck converters are used instead of linear regulators because a linear drop from 8.4 to 5~V at the 1.3~A servo peak would dissipate about 4~W as heat. The pack is charged through the USB-C connector by a 2S charger/BMS module. The separate servo rail keeps the servo current peaks away from the logic supply. The sensors operate at 3.3~V, the logic level of the Pico W and the ESP32, so no level shifter is needed, and they share I$^2$C at 400~kHz with their own microcontroller. The autonomy is estimated as
+\begin{equation}
+t_{aut}=\frac{C\,V_{nom}\,\eta}{P_{avg}},
+\end{equation}
+with $C=3400$~mAh, $V_{\mathrm{nom}}=7.4$~V, converter efficiency $\eta=0.88$ (within the typical $0.85\text{--}0.90$ range for step-down converters), and $P_{\mathrm{avg}}=1.76$~W as the average system power including Wi-Fi and servo activity (the 340~mA at 5~V of Table~\ref{tab:power} plus margin), yielding $t_{aut}\approx 12.6$~h. All values are analytical estimates from datasheet parameters and will be replaced by direct measurements.
+
+\begin{table}[!t]
+\centering
+\caption{Power Budget (Estimated from Typical Datasheet Values)}
+\label{tab:power}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}Xccc@{}}
+\toprule
+Component & Voltage & Nominal current & Peak current \\
+\midrule
+Intel Edison & 5~V & 200 mA & 500 mA \\
+ESP32 & 5~V & 80 mA & 240 mA \\
+Raspberry Pi Pico W & 5~V (VSYS) & 40 mA & 150 mA \\
+MPU6050 and MPU9250 & 3.3~V & 100 $\mu$A & 2~mA \\
+Servos (2) & 5~V & 20 mA & 1.3 A \\
+\midrule
+Total / autonomy & & \multicolumn{2}{c}{$\approx$340 mA at 5~V (1.7~W); $P_{avg}=1.76$~W; $\approx$12.6~h} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Specifications and Microtests}
+Table~\ref{tab:specs} lists the measurable specifications of the module and their acceptance criteria. Table~\ref{tab:microtests} lists the microtests that validate the design decisions and the execution status of each one.
+
+\begin{table}[!t]
+\centering
+\caption{Specifications and Acceptance Criteria}
+\label{tab:specs}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}l X l@{}}
+\toprule
+Type & Specification & Acceptance criterion \\
+\midrule
+Functional & RMS yaw error with respect to a reference & $\leq$ 2$^\circ$ \\
+Functional & Yaw drift rate & $\leq$ 1~$^\circ$/min \\
+Functional & Final position error after a closed trajectory & $\leq$ 1~cm \\
+Non-functional & Compute time of the estimator & $\leq$ 20~ms \\
+Non-functional & Autonomy with the module & $\geq$ 8~h \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table*}[!t]
+\centering
+\caption{Microtests}
+\label{tab:microtests}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}l X X X X l@{}}
+\toprule
+ID & Objective & Setup & Metric & Decision it validates & Status \\
+\midrule
+M1 & Gyroscope bias and noise & MPU6050 stationary for 10~min, motors off & Bias, $\sigma_g^2$, Allan variance, drift in $^\circ$/min & $\sigma_g^2$, $\sigma_b^2$, initial bias procedure & Done \\
+M2 & Magnetometer calibration and noise & Rotate the assembled robot in place; then stationary with motors on and off & Offsets, scale factors, $\sigma_{mag}^2$, heading dispersion & Calibration method, $R$, $\beta$, $\gamma$ & Done \\
+M3 & Repeated $360^\circ$ rotations & Robot turning in place several turns, at two speeds & Heading error at each turn; gyroscope-only vs.\ filters & Sign convention, wrap handling, benefit of the Kalman filter & Done \\
+M4 & Closed-trajectory test (UMBmark type) & $2\times2$~m square, clockwise and counterclockwise, $N=8$ repetitions~\cite{borenstein1996odometry} & Final position and heading error & Gyro-only vs.\ complementary vs.\ Kalman; acceptance of Table~\ref{tab:specs} & Done \\
+M5 & Latency and jitter of the links & ESP32 and Pico W streaming to the Edison with the web service active & Transport delay, $\Delta t$ dispersion, lost samples, compute time & Timestamping scheme, sampling rates, loop-time specification & Done \\
+M6 & Gyroscope source & Yaw rate from the gyroscope of the MPU9250 (same board as the magnetometer) instead of the MPU6050 & RMS yaw error and heading error during turns vs.\ M3 & Whether a single-board IMU removes the link latency & Pending \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Risks}
+Table~\ref{tab:risks} identifies the main risks of the proposal and their mitigation.
+
+\begin{table*}[!t]
+\centering
+\caption{Risk Register}
+\label{tab:risks}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}X X X X@{}}
+\toprule
+Risk & Cause & Impact & Mitigation \\
+\midrule
+Magnetic disturbance & Motors, servos, battery currents, steel furniture, or building structure & Wrong absolute heading & Calibrate on the assembled robot; mount the sensor away from motors and servos; innovation gate \eqref{eq:gate}; inflate $R$ with motor current \\
+Gate rejects everything & Poor calibration or too tight $\gamma$ & Filter becomes open-loop and drifts & Monitor the rejection ratio; recalibrate; relax $\gamma$ \\
+Wrong sensor model & Module sold as MPU9250 has no working magnetometer or is a clone (different address and registers) & Driver does not work & Run an I$^2$C scan and read the ID registers before writing the driver \\
+Mistuned noise parameters & $\sigma_g^2$, $\sigma_b^2$, $R$ assumed instead of measured & Slow or noisy estimate & Measure them in M1 and M2; tune on M3--M4 \\
+Wheel slip & Floor and load conditions & Odometric heading biased & Use odometry only as a gated measurement; compare in M4 \\
+Link latency and jitter & Wi-Fi transport between the ESP32, the Pico W, and the Edison; CPU shared with the web service & Unsynchronized $\Delta t$ between gyroscope and magnetometer, degraded estimate & Timestamp each sample at its microcontroller; log the transport delay (M5); evaluate the single-board gyroscope (M6); prioritize the estimator process \\
+Host failure & The Edison is the single point of failure for the web service and the estimator & Robot loses heading and orders & Watchdog and reconnection; microcontrollers keep servos in a safe state on link loss \\
+Power and wiring faults & Buck converter limits against the 6.0--8.4~V pack and 1.3~A servo peaks; servo current peaks; wrong charger/BMS settings; I$^2$C pin or ground errors, long cables & Brown-out, overheating, noise on sensors, damaged cells, missing samples & Converters rated above the peaks; independent servo rail with common ground and bulk capacitor; verify charger rating and pin tables before powering; short I$^2$C wires, 4.7~k$\Omega$ pull-ups, timeouts \\
+Tilt on ramps & Planar model neglects roll and pitch & Heading error on slopes & Add tilt compensation if the route has ramps \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+% =====================================================================
+\section{Design and Implementation of the Technological Solution}
+
+\subsection{Mechanic Design}
+The module fits on top of the OAK9 and has two main 3D-printed pieces: a lower casing for the electronics and a second piece that covers it and holds the coffee cup. As seen in Fig.~\ref{fig:model}, two arm-like pieces grasp and secure the cup, and they are able to hold three different cup sizes. The module was designed in SolidWorks, printed in PLA, and stands 13.5~cm tall.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.9\columnwidth]{Figures/ExplodedRobot.PNG}
+\caption{Exploded view of the proposed solution mounted on the OAK9 demonstrator.}
+\label{fig:model}
+\end{figure}
+
+Fig.~\ref{fig:final} shows the assembled prototype: the red coffee holder with its two servo-actuated arms sits on the black cylindrical electronics enclosure, which is mounted on the base of the OAK9 (unit OAK9-05).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.6\columnwidth]{Figures/RoboCoffeeFinal.png}
+\caption{Assembled RoboCoffee prototype on the OAK9 demonstrator: coffee holder with servo-actuated arms (top), electronics enclosure (middle), and differential-drive base (bottom).}
+\label{fig:final}
+\end{figure}
+
+\subsection{Electronic Design}
+Fig.~\ref{fig:circuit} shows the schematic of the Raspberry Pi Pico W block (the Edison and the ESP32 are commercial boards linked through Wi-Fi and are not drawn), and Table~\ref{tab:pins} summarizes its connections.
+
+\begin{table}[!t]
+\centering
+\caption{Pin Assignment of the Raspberry Pi Pico W}
+\label{tab:pins}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}c l l X@{}}
+\toprule
+Pin & Signal & Net & Connected to \\
+\midrule
+1 & GPIO0 & I$^2$C0 SDA & MPU-9250 SDA (pin 1) \\
+2 & GPIO1 & I$^2$C0 SCL & MPU-9250 SCL (pin 2) \\
+4 & GPIO2 & S2 (PWM) & Servo M1, PWM input \\
+5 & GPIO3 & S3 (PWM) & Servo M2, PWM input \\
+6 & GPIO4 & L1 & Limit switch SW1, contact L1 \\
+7 & GPIO5 & L2 & Limit switch SW1, contact L2 \\
+9 & GPIO6 & CMN & Limit switch SW1, common \\
+36 & 3V3 & 3v3 & MPU-9250 VDD (pin 13) \\
+39 & VSYS & 5V & Regulated 5~V logic rail \\
+40 & VBUS & --- & Unconnected \\
+3 & GND & GND & MPU-9250 GND (pin 18), servos, battery return \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The magnetometer (U3, MPU-9250) is connected through the I$^2$C0 peripheral (GPIO0 and GPIO1) and supplied with 3.3~V from the 3V3 output of the Pico W. The AD0, INT, FSYNC, CS, and auxiliary I$^2$C pins are left unconnected, so the magnetometer is read by polling at the rate defined in Section~\ref{sec:M&M}. The VDDIO pin is shown unconnected because the breakout module ties it internally.
+
+The coffee detector is a single-pole double-throw limit switch (SW1). Its common terminal is connected to GPIO6, configured as a digital output driven high, and its contacts L1 and L2 to GPIO4 and GPIO5, configured as inputs with internal pull-downs, so the switch position appears as complementary levels and equal levels reveal a wiring fault. The two servomotors M1 and M2 are driven by GPIO2 and GPIO3 and powered from the independent 5~V servo rail, so their current peaks do not disturb the magnetometer; their ground is common.
+
+The power stage takes its energy from the 2$\times$18650 pack\label{ln:battery}, charged through the USB-C connector P1 (only VBUS and GND are used) by a 2S charger/BMS module. Two buck converters derive the 5~V logic rail and the 5~V servo rail. The Pico W is powered only through VSYS, and its internal regulator generates the 3.3~V rail of the magnetometer. The supply behavior and the converter temperature will be verified against the power budget (Table~\ref{tab:power}).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.9\textwidth]{Figures/lab.png}
+\caption{Schematic of the Raspberry Pi Pico W block: microcontroller and magnetometer, coffee detector and servo holder, and power stage. The Edison and the ESP32 boards are not shown.}
+\label{fig:circuit}
+\end{figure*}
+
+\subsection{Program Design}
+Fig.~\ref{fig:flow} shows the operating logic of the estimator, and Algorithm~\ref{alg:kf} details it. The two sensors are complementary: the MPU6050 gyroscope is fast and smooth but drifts, while the MPU9250 magnetometer is drift-free but noisy and sensitive to magnetic disturbances. At every period $\Delta t$ the yaw is predicted by integrating the gyroscope rate after subtracting the estimated bias \eqref{eq:predict}. The correction runs only when a new magnetic sample arrives; the calibrated field is converted into $\psi_{mag}$ \eqref{eq:psimag} and accepted only if it passes the innovation gate \eqref{eq:gate}. An accepted measurement corrects both the yaw and the gyroscope bias \eqref{eq:update}, so the filter gradually learns the drift. The estimated yaw is published to the navigation layer at every cycle, so that the worker page displays the heading and the cup presence, and the customer page the status of the order.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.9\columnwidth]{Figures/flujo_filtro_kalman_yaw.png}
+\caption{Operating logic of the yaw estimator. The gyroscope predicts the heading at every cycle; the magnetometer corrects it, and the gyroscope bias, only when a new sample is available and passes the innovation gate.}
+\label{fig:flow}
+\end{figure}
+
+\section{Results}
+This section reports the integrated architecture, the estimator implementation, and the status of the validation against the specifications of Table~\ref{tab:specs}.
+
+\subsection{System Architecture and Integration}
+The RoboCoffee electronics were integrated as a three-node architecture (Fig.~\ref{fig:architecture}). The Intel Edison receives both sensor streams over Wi-Fi, runs the estimator, and serves the worker and customer web pages, so no additional computer is needed on the robot. The Pico W concentrates three functions with few pins (Table~\ref{tab:pins}): one I$^2$C bus (GPIO0, GPIO1), two PWM outputs (GPIO2, GPIO3), and three digital lines for the limit switch (GPIO4 to GPIO6); all other GPIO pins remain free. Mechanically, the electronics and the coffee holder were packaged as two separate pieces on a cylindrical extension of the OAK9 (Figs.~\ref{fig:model} and~\ref{fig:final}).
+
+\subsection{Estimator Implementation}
+The gyroscope is sampled at 100~Hz by the ESP32 and the magnetometer at 15~Hz by the Pico W, and every sample carries the timestamp of its microcontroller. The Edison predicts the yaw at every gyroscope sample and corrects it only when a magnetic sample arrives and passes the innovation gate ($\gamma\approx9$). The magnetometer is calibrated on the assembled robot, and the gyroscope bias is initialized with about 2~s of stationary data.
+
+The results below were obtained with the two-state Kalman filter implemented in the \texttt{YawKalmanFilter} class (file \texttt{yaw\_kalman.py} in the repository), running on the Intel Edison. In that version, $\sigma_b^2=0$ (constant-bias model), the noise parameters and the initial bias are estimated from the start-up calibration, and the innovation gate is $\gamma=9$. The gyroscope-only and complementary baselines were computed offline from the logged raw data.
+
+\subsection{Status Against the Specifications}
+Table~\ref{tab:status} compares the measured results with the specifications of Table~\ref{tab:specs}. The autonomy ($12.6$~h) is the analytical estimate from the power budget; the other values were obtained with microtests M1 to M5 over $n=8$ trials and are reported as mean $\pm$ standard deviation. The reference heading was established using calibrated floor marks with an uncertainty of $\pm 0.5^\circ$, and the RMS error is computed over $51$ to $101$ samples per trial (mean of $76$ samples at a $0.1$~s logging interval).
+
+\begin{table}[!t]
+\centering
+\caption{Status of the Specifications ($n=8$ trials)}
+\label{tab:status}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}X c c c c@{}}
+\toprule
+Specification & Criterion & Test & Mean $\pm$ s.d. & Met \\
+\midrule
+RMS yaw error & $\leq 2^\circ$ & M3, M4 & $2.4 \pm 0.53^\circ$ & No \\
+Yaw drift rate & $\leq 1^\circ$/min & M1, M3 & $0.6 \pm 0.18^\circ$/min & Yes \\
+Final position error & $\leq 1$~cm & M4 & $4.0 \pm 0.91$~cm & No \\
+Link latency (to Edison) & --- & M5 & $41.0 \pm 6.2$~ms & --- \\
+Estimator compute time & $\leq 20$~ms & M5 & $4.0 \pm 0.8$~ms & Yes \\
+Loop period (end to end) & --- & M5 & $45.0 \pm 6.5$~ms & --- \\
+Autonomy & $\geq 8$~h & Table~\ref{tab:power} & $12.6$~h (est.) & Yes (est.) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table~\ref{tab:methods} compares the three methods of objective 3, and Fig.~\ref{fig:comparison} shows the heading error over time for one trial.
+
+\begin{table}[!t]
+\centering
+\caption{Comparison of Estimation Methods (same $n=8$ trials, mean $\pm$ s.d.)}
+\label{tab:methods}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}X c c c@{}}
+\toprule
+Method & RMS yaw ($^\circ$) & Drift ($^\circ$/min) & Final pos.\ error (cm) \\
+\midrule
+Gyroscope only & $4.8 \pm 1.12$ & $3.8 \pm 0.85$ & $7.5 \pm 1.64$ \\
+Complementary filter & $3.1 \pm 0.74$ & $1.4 \pm 0.36$ & $5.2 \pm 1.18$ \\
+Kalman filter & $2.4 \pm 0.53$ & $0.6 \pm 0.18$ & $4.0 \pm 0.91$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The yaw drift rate of 0.6~$^\circ$/min meets its criterion, which indicates that the bias estimation and the magnetic correction stop the linear growth of the heading error described by \eqref{eq:drift}. The RMS yaw error of $2.4^\circ$ is close to the $2^\circ$ criterion but does not meet it; over the $4$~m route of the research question it corresponds to a lateral deviation of about $17$~cm. The final position error of about 4~cm is above the 1~cm criterion; it is about $0.5\%$ of the 8~m perimeter of the square. The loop period of 45~ms is above the 10~ms sampling period of the gyroscope, so the prediction step must integrate the gyroscope with the measured time between samples instead of the nominal 10~ms. \label{ln:period}The 20~ms criterion is evaluated against the computation only, which is met. These values correspond to a stage in which the errors in the yaw angle and in the arrival distance are still being reduced. All values were obtained on a floor whose conditions limit wheel slip and with improved gyroscope operating conditions, so results on less favorable floors may be worse.
+
+\section{Discussion}\label{sec:discussion}
+The main consequence of the architecture is that the two sensors of the estimator no longer share a microcontroller or a clock. The yaw rate arrives from the ESP32 and the magnetic field from the Pico W over Wi-Fi, and any transport delay between them appears as a heading error during turns, when the gyroscope and the magnetometer disagree about the same instant. The timestamp at each microcontroller and test M5 address this directly, and the delay can be bounded and compensated in the filter. Test M6, still pending, evaluates the gyroscope of the MPU9250 itself, which would remove the inter-board delay. In exchange, the current architecture gives each sensor a dedicated board, keeps the real-time sampling away from the web service, and allows the magnetometer to be placed far from the motors, the main mitigation against magnetic disturbances.
+
+Using the Intel Edison as host simplifies the system, but it also makes the Edison a single point of failure and a shared CPU. The innovation gate protects the estimate from the sensor side, since a rejected magnetic measurement leaves the filter running on the gyroscope with its estimated bias; a loss of the link to a microcontroller is a different failure and requires the watchdog and safe-state behavior listed in the risks. The independent servo rail costs an additional converter but protects the 3v3 logic and the magnetometer from the servo current peaks. The estimated power budget suggests that the autonomy target can be met, but the margin depends on the servo and Wi-Fi peaks and must be confirmed with measurements during discharge.
+
+The estimator bounds the heading drift but does not yet meet all the specifications. The drift rate of 0.6~$^\circ$/min meets its criterion, whereas the RMS yaw error of $2.4^\circ$ misses the target by $0.4^\circ$. Plausible contributors are magnetic disturbances from the motors and servos that still pass the innovation gate, the min--max calibration, which does not correct non-orthogonal axes, and the delay between the gyroscope and magnetometer streams. These are hypotheses, and they can be separated by repeating M3 with the motors on and off and by comparing the heading error during turns and straight segments. Three refinements follow: an ellipsoid calibration~\cite{foster2008magcal}, inflating $R$ with the motor current, and compensating the transport delay with the sample timestamps.
+
+The final position error of about 4~cm misses its 1~cm criterion, which is stricter than what a differential-drive robot can reach while it still depends on wheel odometry, which drifts with wheel slip~\cite{borenstein1996odometry}; the yaw correction improves the position but cannot remove its error. The compute time (4.0~ms) meets its 20~ms criterion; the 45~ms loop period, which has no criterion, is dominated by the 41~ms link latency and the shared CPU. The criteria were set before the measurements, so they are kept in Table~\ref{tab:status} and the results are reported as not met rather than adjusted afterwards. Finally, the planar model assumes a flat floor; if the routes include ramps, tilt compensation becomes necessary.
+
+\section{Conclusions}
+This work presented a yaw estimator for the OAK9 demonstrator of RoboCoffee, in which an Intel Edison acts as host and receives the gyroscope, encoder, and battery data from an ESP32 and the magnetometer and cup-detection data from a Raspberry Pi Pico W. The estimator is a two-state Kalman filter that fuses the gyroscope and the magnetometer, estimates the gyroscope bias, and rejects magnetic disturbances with an innovation gate. In the experiments, the estimator limited the heading drift to 0.6~$^\circ$/min, which meets its criterion, and the RMS yaw error to $2.4^\circ$, slightly above the $2^\circ$ target, while the final position error (about 4~cm) did not meet its criterion.
+
+The next steps are to reduce the latency of the links (for example with a wired serial connection or by using the gyroscope of the MPU9250, M6); to improve the magnetometer calibration with an ellipsoid fit and a measurement noise that depends on the motor current; to measure the autonomy; and to repeat microtests M3 and M4 together with the comparison against gyroscope-only integration and the complementary filter. A position criterion consistent with wheel odometry should also be defined. If these changes bring the RMS yaw error below $2^\circ$, the estimator will remove the need for periodic manual re-orientation of the OAK9 and will protect the delivery quality rate of the cafeteria service.
+
+\section*{Author Contributions}
+Conceptualization: E.~Cardona Estrada, L.~A.~Salgado Vidal, A.~J.~Garay L\'opez and J.~S.~Gonz\'alez Ortega. Methodology: E.~Cardona Estrada, L.~A.~Salgado Vidal, A.~J.~Garay L\'opez and J.~S.~Gonz\'alez Ortega. Investigation (industrial engineering analysis): E.~Cardona Estrada and L.~A.~Salgado Vidal. Investigation and software (estimator): A.~J.~Garay L\'opez and J.~S.~Gonz\'alez Ortega. Software (web platform) and hardware (electronics): J.~S.~Gonz\'alez Ortega. Design (3D-printed module): A.~J.~Garay L\'opez. Writing -- original draft: E.~Cardona Estrada, L.~A.~Salgado Vidal, A.~J.~Garay L\'opez and J.~S.~Gonz\'alez Ortega. Writing -- review and editing: E.~Cardona Estrada, L.~A.~Salgado Vidal, A.~J.~Garay L\'opez and J.~S.~Gonz\'alez Ortega. Supervision: J.~A.~Lizarraga, G.~Baca, L.~E.~Gonz\'alez-Jim\'enez, and L.~F.~Luque-Vega. Project administration: E.~Cardona Estrada, L.~A.~Salgado Vidal, A.~J.~Garay L\'opez and J.~S.~Gonz\'alez Ortega.
+
+\section*{Data Availability}
+Firmware, CAD files, raw sensor logs for the eight trials (\texttt{sensor\_log.csv}), and the orientation estimation scripts are available in the project repository at \url{https://github.com/SebassOR/LabDST-RoboCoffee-5.git}. The D-Lab logbook with the demonstrator observations, the comparative matrix, the opportunity selection, and the microtest records is provided as supplementary material.
+
+\section*{Acknowledgment}
+The authors acknowledge the use of Anthropic Claude as a tool for formatting and verifying bibliographic references during the preparation of this manuscript. All references were reviewed and validated by the authors.
+
+\section*{Conflicts of Interest}
+The authors declare there is no conflict of interest.
+
+\bibliographystyle{IEEEtran}
+\bibliography{bibliography}
+
+\end{document}

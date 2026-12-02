@@ -1,0 +1,161 @@
+%=================================================================
+% Respuesta a los revisores -- Segundo Corte -- Equipo 0 (EJEMPLO)
+% LabDST RoboCoffee, ITESO.
+%
+% Antes de compilar este documento, compilar el paper revisado:
+%   "../Equipo 0 - segundo corte/Equipo 0 - segundo corte.tex"
+%   (pdflatex -> bibtex -> pdflatex -> pdflatex)
+% Despues compilar ESTE documento dos veces (pdflatex x2).
+%
+% La carta se escribe en ingles, como el paper. El comentario del
+% revisor se copia TEXTUAL desde el PDF de observaciones (en este
+% curso las observaciones estan en espanol).
+%=================================================================
+\documentclass{LabDSTresponse}
+\LabDSTpaper{main}
+
+\begin{document}
+
+\LabDSTtitle{Second Cut}{Team 1}{Yaw Estimation for RoboCoffee}
+
+\LabDSTsection{Acknowledgements}
+The authors thank the reviewers for their careful evaluation. Line,
+section, and figure numbers refer to the revised manuscript.
+\textbf{Main changes:} The differentiator has changed and most of the content had to be adjusted accordingly.
+
+\LabDSTsummary
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{1}{Format, LaTeX and template compliance}
+
+\LabDSTcomment{R1.1}{A}{Sections III to VI}
+{La versión entregada conservaba el texto guía de la plantilla en el abstract, las palabras clave, las secciones III a VI, las secciones de cierre, \texttt{\string\markboth} y la bibliografía, junto con la figura, la tabla y la ecuación de ejemplo (ver la síntesis del editor).}
+{Corregido, se eliminaron las guías y se dejaron como TODO.}
+\LabDSTcomment{R1.2}{A}{\texttt{\string\markboth}}
+{\markboth tenía los marcadores de la plantilla y el apellido del profesor como primer autor (“Lizarraga et al.: Short paper title”); en esta versión quedó vacío.}
+{Seguimos la sugerencia hecha para ajustar el markbooth.}
+\LabDSTcomment{R1.3}{A}{\Rln{citings}}
+{Las cinco fuentes están escritas a mano en formato autor–año: “(Naranjo-Campos et al. 2024)”, “(Abdulkareem et al. 2019)”, “(Song et al. 2021)”, “(Zhang et al. 2009)” y “(Gao et al. 2022)”. bibliography.bib solo contenía las entradas de ejemplo, así que el artículo no tiene lista de referencias.}
+{Ya hicimos uso del bibtex para citar correctamente.}
+\LabDSTcomment{R1.4}{A}{\Rln{enter}}
+{Los párrafos terminan con \texttt{\string\\} y el de la Línea 42 con una diagonal suelta (\texttt{\string\ }).}
+{Eliminados.}
+\LabDSTcomment{R1.5}{A}{\Rln{capital}}
+{El primer párrafo no usa la letra capital de IEEE; la plantilla pedía conservar el comando.}
+{Formato conservado.}
+\LabDSTcomment{R1.6}{N}{}
+{“Service:The RoboCoffee Case” no tiene espacio después de los dos puntos.}
+{Título cambiado}
+\LabDSTcomment{R1.7}{A}{\Rln{git}}
+{La entrega incluía el PDF de la plantilla (plantilla_IEEE_LabDST.pdf) además del propio, el archivo principal conservaba el nombre de la plantilla y no hay referencia al repositorio de GitHub.}
+{PDF eliminado, nombre cambiado y referencia agregada.}
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{2}{Writing and structure}
+
+\LabDSTcomment{R2.1}{A}{Abstract}
+{El artículo no tiene abstract propio; el entregado era el texto guía de la plantilla.}
+{Abstract propio desarrollado.}
+\LabDSTcomment{R2.2}{A}{Index Terms}
+{No hay palabras clave.}
+{Palabras claves agregadas.}
+\LabDSTcomment{R2.3}{P}{\Rln{guiones}}
+{“food and beverage service an activity that is repetitive, time-sensitive, and physically demanding has become...” y “imposes hard constraints a single item payload per trip...”: faltan los signos que delimitan el inciso y la enumeración, así que las oraciones quedan agramaticales. Parece que se perdieron guiones largos al copiar el texto.}
+{La primera frase si se conservo y fue corregida. La segunda ya no fue incluida.}
+\LabDSTcomment{R2.4}{A}{\Rln{education}}
+{El párrafo de la Línea 24 mezcla dos ideas: los riesgos de no automatizar en cafeterías y la falta de plataformas en educación. El párrafo siguiente (Línea 36) vuelve al tema educativo con la misma fuente.}
+{La parte de lo educativo fue retirado para mantener la continuidad del tema.}
+\LabDSTcomment{R2.5}{A}{\Rln{simpleRobot}}
+{Related Work abre con “Despite this progress...”, que se refiere a un avance que no se describe antes, en un párrafo de una sola oración. El siguiente empieza con “Conversely,”, que contrasta con algo que no aparece; parece que falta un párrafo, probablemente el de los robots de entrega más simples.}
+{Se corrigió y ya es un parrafo coherente.}
+\LabDSTcomment{R2.6}{A}{\Rln{problem}}
+{El planteamiento del problema es una sola oración de unas 130 palabras y está dentro de Related Work.}
+{El planteamiento del problema es descrito en su propia sección separada del related work.}
+\LabDSTcomment{R2.7}{A}{\Rlns{descriptionBom}{descriptionBomEnd} \& Table \ref{tab:bom}}
+{Materials and Methods está escrito como una lista de etiquetas con dos puntos (“Materials and components:”, “Microcon trollers:”, “Methods and procedures:”), con fragmentos sin sujeto y sin conexión entre sí.}
+{Parrafo descriptivo del uso de materiales y tabla donde se enlistan.}
+\LabDSTcomment{R2.8}{P}{\Rln{descriptionBom}}
+{El texto está en pasado: “was calibrated”, “were filtered”, “were printed and assembled”, “was installed”. Esto afirma que el trabajo ya se hizo, pero no hay ninguna evidencia (figura, dato o prueba).}
+{Esa parte desapareció, pero lo que lo reemplazo se escribió en futuro para evitar confusiones.}
+\LabDSTcomment{R2.9}{P}{\Rln{i2c}}
+{Hay errores de puntuación y formato: la oración de la Línea 106 termina en coma; “Prototype: fabrication:” tiene doble dos puntos; “6mm Acrylic” no deja espacio entre número y unidad y lleva mayúscula a media frase; “Lithium-ion” también lleva mayúscula; “I2C” debe escribirse I2C.}
+{Esa parte del texto fue reemplazada. Pero (I$^2$C) fue corregido en sus menciones.}
+\LabDSTcomment{R2.10}{P}{\Rln{imu} \& \Rln{i2c}}
+{Aparecen acrónimos sin definir: IMU (implícito), PWM, PLA e I$^2$C.}
+{IMU e I$^2$C si fueron definidos.}
+\LabDSTcomment{R2.11}{A}{\Rln{oak9}}
+{El mismo objeto recibe varios nombres: “mobile robot”, “RoboCoffee platform”, “differential mobile robot platform”, “the solution”, “stabilizing base”; igual pasa con “coffee container”, “beverage” y “item”. El demostrador OAK9 nunca se nombra.}
+{Se menciona al Oak9 como robot de referencia en este apartado.}
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{3}{Technical content}
+
+\LabDSTcomment{R3.1}{A}{Figure \ref{fig:circuit} \& Figure \ref{fig:exploded}}
+{No hay arquitectura preliminar: falta un diagrama que muestre cómo se conectan el MPU6050, el ESP32-S3, los servomotores y la batería, y cómo se monta el módulo sobre el OAK9.}
+{En esas imágenes se muestra el montado y circuito.}
+\LabDSTcomment{R3.2}{A}{Tabla \ref{tab:risks}}
+{No se identifican riesgos ni su mitigación.}
+{Se hizo una tabla listando riesgos y mitigaciones.}
+\LabDSTcomment{R3.3}{N}{}
+{El módulo ajusta la base “according to the detected tilt”, pero no se define el objetivo de control: ¿mantener el vaso nivelado respecto al suelo o alineado con la gravedad aparente? En un piso plano, lo que derrama la bebida es la aceleración horizontal del robot, no la inclinación del suelo.}
+{Se cambio de diferenciador para el producto, por lo que ya no se puede atender esta anotación.}
+\LabDSTcomment{R3.4}{P}{}
+{“MPU6050, used to determine the position and orientation of the coffee container”: el MPU6050 (acelerómetro y giroscopio de tres ejes) permite estimar la orientación (roll y pitch; el yaw deriva sin magnetómetro), no la posición.}
+{Ya no se menciona ello en el texto pero se tomo en cuenta en el desarrollo del resto del texto.}
+\LabDSTcomment{R3.5}{N}{}
+{Se mencionan “Servo motors” sin modelo, cantidad (¿uno por eje, roll y pitch?), par, velocidad ni voltaje de operación, y sin justificar la elección frente a otras alternativas.}
+{Se cambio de diferenciador para el producto, por lo que ya no se puede atender esta anotación.}
+\LabDSTcomment{R3.6}{A}{\Rln{power}}
+{“Compact 3.7 V Lithium-ion batteries”: no se indica cuántas celdas ni su configuración, cuando los servos suelen operar a 4.8–6 V y el ESP32-S3 a 3.3 V. Además, la Línea 116 repite lo mismo que la Línea 91.}
+{Usaremos un regulador de voltaje para ello.}
+\LabDSTcomment{R3.7}{A}{\Rln{kalman}}
+{“sensor readings were filtered and processed”: no se dice qué filtro, con qué parámetros ni por qué.}
+{En esa sección se describe el filtro kalman que usaremos.}
+\LabDSTcomment{R3.8}{A}{Table \ref{tab:microtests}}
+{No hay especificaciones medibles, criterios de aceptación ni micropruebas.}
+{Se agregaron esos detalles en esta tabla.}
+\LabDSTcomment{R3.9}{A}{Tabla \ref{tab:bom}}
+{Los materiales se describen en párrafos sueltos, sin tabla de BOM.}
+{Tabla agregada.}
+\LabDSTcomment{R3.10}{N}{}
+{“installed on a differential mobile robot platform (RoboCoffee platform)”: no se nombra el OAK9, no se describe la interfaz mecánica ni se justifica la placa de acrílico de 6 mm (masa, altura, fijación).}
+{Se borró esa parte del texto, ya no utilizaremos el acrílico y ya se menciona el Oak9 en otras partes del textp.}
+\LabDSTcomment{R3.11}{A}{\Rln{data}}
+{La declaración de Data Availability está dentro de Materials and Methods y ofrece los datos “upon request”.}
+{Ya tiene su sección separada con su contenido.}
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{4}{D-Lab and state of the art}
+
+\LabDSTcomment{R4.1}{P}{}
+{El equipo no entregó su diferenciador. El título habla de un robot de entrega autónomo en general, pero la propuesta técnica (Líneas 86–89) es un módulo de estabilización de la bebida.}
+{La entrega se cerró por lo que no se ha entregado, pero fue fijada en platicas con el profesor Lizárraga.}
+\LabDSTcomment{R4.2}{A}{\Rlns{problem}{problemend}}
+{El problema planteado es si el robot puede atender la demanda variable de una cafetería (horas pico, tiempos de espera, precisión de pedidos), es decir, un problema de capacidad y calidad de servicio. La solución de Materials and Methods es una base estabilizadora de la bebida. Son dos problemas distintos.}
+{Cambiamos la declaración del problema.}
+\LabDSTcomment{R4.3}{A}{\Rlns{question}{questionend}}
+{No hay pregunta de investigación ni objetivos, general o específicos.}
+{Ya fueron agregados en su propia sección.}
+\LabDSTcomment{R4.4}{A}{\Rln{oak9} \& Table \ref{tab:functions}}
+{El módulo demostrador OAK9 no se describe: faltan sus principios de funcionamiento, subsistemas, entradas, salidas y limitaciones, y no hay despiece funcional.}
+{Se agrego una sección para describir al Oak9.}
+\LabDSTcomment{R4.5}{P}{Table \ref{tab:observations} \& Figure \ref{fig:tree}}
+{Las restricciones del robot aparecen como afirmaciones, sin decir cómo se observaron ni medirlas. Tampoco hay diagrama de contexto, mapa de actores, árbol de problemas ni bitácora de observaciones.}
+{Se agregaron tablas para describir lo pedido, en retrospección, no dejamos claros los experimentos que hicimos para las limitaciones, solo las mediciones.}
+\LabDSTcomment{R4.6}{A}{\Rlns{selection}{selectionend} \& Table \ref{tab:opportunities}}
+{La oportunidad tecnológica elegida nunca se declara ni se justifica frente a las demás restricciones detectadas; solo se deduce de la lista de materiales.}
+{Ya se describe la oportunidad tecnológica y porque se eligió.}
+\LabDSTcomment{R4.7}{A}{\Rlns{related}{relatedend}}
+{Related Work cubre robots de servicio en restaurantes y robótica educativa, pero ninguna fuente trata el problema técnico de la propuesta: transporte de líquidos, supresión de oleaje (sloshing) o plataformas de estabilización. La brecha que se declara (“gap between the sophistication of perception and manipulation...”) no corresponde con lo que el equipo desarrolla.}
+{Cambio el diferenciador a centrarse en la navegación, por lo que se agregó contenido de navegación inercial y odometría.}
+\LabDSTcomment{R4.8}{A}{Tabla \ref{tab:related}}
+{Las fuentes se presentan una tras otra sin compararlas con los mismos criterios; no hay matriz comparativa ni benchmarking.}
+{Se hizo comparación de las fuentes entre ellas y su gap con el RoboCoffee.}
+\LabDSTcomment{R4.9}{P}{}
+{Los datos de “93.7\%” y “86.3\%” son valiosos, pero no se relacionan con la propuesta del equipo.}
+{Como el diferenciador cambió, ahora si impactan en nuestra solución ya que necesitamos llegar con exito a las mesas. En cambio lo de la mesa lo recibiriamos por la plataforma de pedidos por lo que no es relevante para la solución de navegación.}
+\LabDSTcomment{R4.10}{P}{}
+{No hay evidencia de la bitácora D-Lab ni referencia a ella.}
+{No se adjunto la bitacora D-Lab pero se hizo referencia a componentes como observaciones del demostrador, matriz comparativa,los microtests, selección de oportunidades, etc.}
+
+\end{document}

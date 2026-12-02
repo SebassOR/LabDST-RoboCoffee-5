@@ -1,0 +1,76 @@
+%=================================================================
+% Respuesta a los revisores -- Cuarto Corte
+%=================================================================
+\documentclass{LabDSTresponse}
+\LabDSTpaper{main}
+
+\begin{document}
+
+\LabDSTtitle{Fourth Cut}{Team 1}{Yaw Estimation for RoboCoffee}
+
+\LabDSTsection{Acknowledgements}
+The authors thank the reviewers for their careful evaluation. Line,
+section, and figure numbers refer to the revised manuscript.
+\textbf{Main changes: Text polishing and addressed technical details.} 
+
+\LabDSTsummary
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{1}{Format, LaTeX and template compliance}
+
+\LabDSTcomment{R1.1}{A}{bibliography.bib}
+{La lista de referencias imprime “V. Gao et al., ‘VERIFICAR: titulo real del articulo,’ VERIFICAR, 2022”. La carta (R1.1) y
+el Acknowledgment afirman que todas las referencias fueron verificadas. El .bib conserva además comentarios de instrucción de una herramienta.
+}
+{Referencia corregida y verificada. Comentarios revisados y eliminados.}
+\LabDSTcomment{R1.2}{A}{Table \ref{tab:microtests}}
+{El título sigue siendo “Planned Microtests” y M4 conserva “N repetitions”, aunque los resultados dicen que ya se hicieron
+8 ensayos.}
+{Se quitó el "planned" y se agregó columna indicando sus status de completación.}
+\LabDSTcomment{R1.3}{A}{}
+{El artículo tiene 12 páginas. Además, el archivo de la Fig. 8 se llama flujo\_filtro\_kalman\_yaw.png.png (doble extensión).}
+{Se condensó el contenido para reducir a 10 páginas.}
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{2}{Writing and structure}
+
+\LabDSTcomment{R2.1}{A}{Abstract}
+{El abstract tiene 261 palabras (máximo 250) y todavía describe el índice del artículo: “The paper describes the demonstrator. . . It also presents the architecture, the estimation objective, the filter equations. . . ”.}
+{Se redujeron las palabras y dejo de ser un índice.}
+\LabDSTcomment{R2.2}{A}{\Rln{exceed}}
+{Sigue “classifying the system as severely congested”. La carta declara N.}
+{Se siguió la sugerencia y se puso "which exceeds the 85\% threshold".}
+\LabDSTcomment{R2.3}{A}{Table \ref{tab:observations}}
+{La Tabla II dice “Measured runtime per charge: 9.8 hours”, pero la Tabla XI y la Discussion dicen que la autonomía de 9.8 h es una estimación que “has not been measured”.}
+{Se usaron los roles CRediT.}
+\LabDSTcomment{R2.4}{A}{Author contribuitions}
+{Author Contributions dice “The rest was made collaboratively” y no menciona a los coautores profesores.}
+{Se uso el formato CRediT para especificar roles.}
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{3}{Technical content}
+
+\LabDSTcomment{R3.1}{A}{\Rln{battery}}
+{La fuente de energía no es consistente. Línea 360 habla de un paquete 2×18650 (6.0–8.4 V) con regulador lineal a 5 V, pero el esquemático tiene una sola celda BT1 cargada por un TP4056 de 4.2 V. La Tabla VI pone los servos en una “3.3 V net” con 1.3 A de pico, y la Tabla IX dice “Servos wired to the battery net labeled 3.3 V”.}
+{Consistencia en las menciones de bateria y conexión.}
+\LabDSTcomment{R3.2}{A}{\Rlns{mpu}{mpuend}}
+{El artículo dice que el giroscopio viene del MPU6050 en el ESP32 y el magnetómetro del MPU-9250 en la Pico W. Pero el MPU-9250 ya tiene giroscopio y acelerómetro, y el firmware de la Pico W (pico\_w\_mpu9250.py) los usa. El artículo no explica por qué se usa un giroscopio de otra placa, con el problema de sincronización que la Discussion describe.}
+{Ya se explico el porqué se usa.}
+\LabDSTcomment{R3.3}{A}{\Rln{period}}
+{El tiempo de lazo medido (45 ms) es mayor que el periodo de muestreo del giroscopio (10 ms), y no se separa el tiempo de transporte del tiempo de cómputo. Tampoco se define contra qué referencia se calculó el error RMS de rumbo.}
+{Ya se tomó en cuenta el periodo.}
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{4}{D-Lab and state of the art}
+
+\LabDSTcomment{R4.1}{A}{Github}
+{El artículo describe un filtro de Kalman de dos estados en la Edison, con estimación del sesgo en línea y compuerta de innovación. El repositorio SebassOR/LabDST-RoboCoffee-5 no contiene ese filtro. El único cálculo de orientación es calculate\_orientation() en pico\_w\_mpu9250.py: un filtro complementario en la Pico W, con sesgo del giroscopio fijo al arranque y corrección magnética de 0.02.}
+{Código correcto agregado al repo.}
+\LabDSTcomment{R4.2}{A}{Tabla \ref{tab:status}}
+{Cada métrica tiene un solo valor, obtenido de “8 experimental trials”, sin media, desviación estándar, gráfica ni registro. El repositorio no contiene datos de sensores, aunque Data Availability dice que sí. Tampoco se reporta la comparación giroscopio solo / complementario / Kalman del objetivo 3 (Tabla VIII, M3 y M4).}
+{Ya se calcula la desviación y se comparan los datos.}
+\LabDSTcomment{R4.3}{A}{Github}
+{El archivo público rasphost.py contiene el nombre y la contraseña de una red Wi-Fi escritos en el código.}
+{Ese archivo de prueba fue retirado.}
+
+\end{document}

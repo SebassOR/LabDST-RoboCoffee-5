@@ -1,0 +1,98 @@
+%=================================================================
+% Respuesta a los revisores -- Tercer Corte
+%=================================================================
+\documentclass{LabDSTresponse}
+\LabDSTpaper{main}
+
+\begin{document}
+
+\LabDSTtitle{Third Cut}{Team 1}{Yaw Estimation for RoboCoffee}
+
+\LabDSTsection{Acknowledgements}
+The authors thank the reviewers for their careful evaluation. Line,
+section, and figure numbers refer to the revised manuscript.
+\textbf{Main changes: Results were added and more detailed descriptions were given.} 
+
+\LabDSTsummary
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{1}{Format, LaTeX and template compliance}
+
+\LabDSTcomment{R1.1}{A}{bibliography.bib}
+{La lista de referencias imprime marcadores en lugar de los datos de las fuentes: “V. Abdulkareem et al., ‘VERIFICAR: titulo real del articulo,’ VERIFICAR, 2019”, y lo mismo en Zhang (2009) y Gao (2022); Lin (2021) dice “VERIFICAR: revista”. Tres hojas de datos tienen notas en español (“vERIFICAR versión y año”). El comentario del .bib dice que esas entradas “no se pudieron confirmar en una fuente”. Aun así, las tres fuentes sin título respaldan afirmaciones del artículo
+(Línea 142).}
+{Referencias corregidas y verificadas.}
+\LabDSTcomment{R1.2}{A}{Folder structure, .bib, \texttt{\string\usepackage}}
+{El .zip se llamaba Corte 1, venía sin carpetas e incluía fig1.png (la figura de ejemplo de la plantilla). La bibliografía se escribe desde el .tex con filecontents hacia robocoffee-refs.bib, y además se entregó un bibliography.bib distinto que no se usa. El encabezado del .tex y los comentarios del .bib están en español y dan instrucciones (“Todo lo que aparece en rojo con tbd... es un dato que el equipo debe completar”). Se define tbd, que ya no se usa, y se cargan paquetes sin uso (siunitx, array).}
+{Ahora el .zip tiene el nombre correcto, se puso en carpeta las figuras utilizadas y se revisaron los paquetes que se utilizan.}
+\LabDSTcomment{R1.3}{A}{Results, Discussion, Conclusions, Author Contributions, Acknowledgment y Conflicts of Interest}
+{Results, Discussion, Conclusions, Author Contributions, Acknowledgment y Conflicts of Interest solo contienen comentarios TODO en español, y en el PDF aparecen como encabezados vacíos (p. 7)}
+{Ya se llenaron con contenido adecuado.}
+\LabDSTcomment{R1.4}{P}{Figures \ref{fig:circuit} \& \ref{fig:flow} \& \ref{fig:exploded}}
+{El esquemático (Fig. 5) se incluye en un figure* con ancho columnwidth, de modo que en el PDF los números de pin y las etiquetas no se pueden leer. El diagrama de flujo (Fig. 6) está en español (“Inicio: bias y rumbo”, “¿Dato nuevo del mag?”). La Fig. 1 se titula “Functional breakdown of the OAK9 demonstrator”, pero muestra el robot cerrado, sinsubsistemas.}
+{Se corrigio el ancho de la figura~\ref{fig:circuit}, se cambio a ingles en la figura~\ref{fig:flow}, pero en la figura~\ref{fig:exploded} no se puso la imagen del functional breakdown del Oak9 porque no se nos ha pasado ningun modelo ni dibujos del interior del oak9.}
+\LabDSTcomment{R1.5}{A}{Tables \ref{tab:observations}, \ref{tab:bom} \& \ref{tab:power}, line \Rln{secref}}
+{Hay errores de unidades y de idioma: “3400mA/h” (es mAh), “2mA” y “ 5 ~mA” sin espacio uniforme, “2.5~Kg”, “UCB C plug”, “Italia” y “Japon” en la columna de origen, y “Inifinite” en la Tabla II. La sección se cita a mano (“the rate defined in Section~II”).}
+{Se corrigió la ortografía, los errores de unidades y la referencia.}
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{2}{Writing and structure}
+
+\LabDSTcomment{R2.1}{A}{Abstract}
+{El abstract sigue siendo el del primer corte: todo está en futuro (“The estimator will run on a Raspberry Pi Pico W”), describe el contenido del artículo (“It also presents the preliminary architecture. . . ”) y termina con un resultado esperado, no obtenido (“The expected result is an estimator that bounds the yaw error”).}
+{El abstract fue reescrito en presente y reportando resultados actuales.}
+\LabDSTcomment{R2.2}{N}{}
+{La sección de ingeniería industrial usa adjetivos que los datos no sostienen (“To establish a rigorous methodological foundation”, “severely congested”, “drastically violates customer satisfaction standards”). Además, reporta cifras sin decir de dónde salen: el tiempo de ciclo de 94.19 s, la demanda de 375 unidades/día, la tasa de llegadas de 34.40 pedidos/h, los164 m recorridos y el OEE. No dice cuándo, dónde ni con cuántas observaciones se midieron.}
+{Esta pendiente organizar en una tabla los datos para ponerlo en el paper.}
+\LabDSTcomment{R2.3}{P}{\Rln{dist}}
+{La distancia y la duración de referencia cambian a lo largo del texto. La pregunta usa “over 8 min of operation or a route of 4 m” y el objetivo 3 usa “8 consecutive experimental trials”. La sección de ingeniería industrial habla de “the 40 m route of the study”, de 164 m de recorrido manual y de 28 m con el robot, y la prueba M4 usa un cuadrado de 2×2 m.}
+{Route of the study ajustada en su mención. En cuanto a lo de industrial, es porque son las distancias de la cafeteria estudiada, diferentes a las del ambiente donde se va a probar y demostrar para este laboratorio.}
+\LabDSTcomment{R2.4}{N}{\Rln{north}, Eq. \ref{eq:comp}, \Rln{spectral}}
+{Hay detalles de notación. $\psi$ se define "with respect to magnetic north", pero la Ec.~(6) le suma la declinación $\delta$, lo que la refiere al norte geográfico. El filtro complementario (13) usa $\omega_z$, la velocidad verdadera, en lugar de la medida sin sesgo $(\omega_{z,m}-\hat{b})$. Por último, $\sigma_g^2$ se define como la varianza de un ruido blanco discreto, pero en (9) se multiplica por $\Delta t$, como si fuera una densidad espectral.}
+{Se siguieron las sugerencias: se eligió norte geográfico, se agregó la corrección de velocidad y se definió como densidad espectral}
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{3}{Technical content}
+
+\LabDSTcomment{R3.1}{A}{Tabla \ref{tab:status}, \Rlns{code}{fcode}, \Rlns{connection}{fconnection}}
+{No hay resultados. La Tabla VIII define cuatro micropruebas bien planteadas, pero ninguna se reporta. Tampoco hay evidencia de que el firmware exista: el diseño del programa (Líneas 385–394) repite el Algoritmo 1 sin decir en qué lenguaje está escrito, qué bibliotecas usa, cómo se reparte el trabajo entre los dos núcleos ni cómo se entrega $\hat\psi$ a la navegación del OAK9.}
+{Resultados de las micropruebas adjuntados. Se agregó con que se programó y como se pasan los datos.}
+\LabDSTcomment{R3.2}{A}{Figure \ref{fig:circuit}}
+{El esquemático tiene errores que impiden que el circuito funcione: (1) El SCL del HMC5883L va a GPIO0 y el SDA a GPIO1, pero en el RP2040 GPIO0 es I2C0 SDA y GPIO1 es I2C0 SCL; están invertidos. (2) El pin GND del Pico W (pin 3) está marcado como no conectado, así que la placa no comparte tierra con el regulador, la batería ni el sensor. (3) El MPU6050 no aparece, aunque la arquitectura (Fig. 3) dice que comparte el bus. (4) El L7805 no tiene los capacitores de entrada y salida que pide su hoja de datos. (5) La batería de 7.4 V entra por el VBUS de un conector USB-C (P1), sin interruptor, fusible ni protección; cualquier dispositivo USB conectado ahí recibiría 7.4 V.}
+{Circuito corregido.}
+\LabDSTcomment{R3.3}{A}{Tabla \ref{tab:power}}
+{El presupuesto de energía está incompleto. Falta el MPU6050. El valor de 1.5 A para el L7805 es su corriente máxima, no un consumo. El total “157 mA; h” mezcla los picos de cada componente y deja la autonomía en blanco. Además, el texto reconoce que el L7805 necesita unos 2 V por encima de su salida, lo que con un paquete 2S significa que deja de regular por
+debajo de unos 7 V (3.5 V por celda), es decir, durante buena parte de la descarga. No queda claro si el paquete del BOM es uno nuevo o el que ya alimenta al OAK9.}
+{Se incluyó todo en el presupuesto y se ajustó el cálculo.}
+\LabDSTcomment{R3.4}{P}{}
+{“MPU6050, used to determine the position and orientation of the coffee container”: el MPU6050 (acelerómetro y giroscopio de tres ejes) permite estimar la orientación (roll y pitch; el yaw deriva sin magnetómetro), no la posición.Dos criterios de aceptación no son congruentes con el diseño. El error de posición final de 1 cm en un recorrido cerrado
+no es alcanzable con 2° de error de rumbo, porque un recorrido de 8 m (el cuadrado de M4) con 2° de error ya desvía unos 28 cm, y el rumbo no corrige el error de distancia de la odometría. Además, el tiempo de lazo de 20 ms no basta para muestrear el giroscopio a 100 Hz, que exige 10 ms.}
+{Necesitamos reajustar lo del lazo para que sea de 10ms. La odometría del Oak9 tiene otros componentes, el error final de posición contiene la calibración de ellos también, pero ciertamente se necesita también dar mayor precisión a la orientación.}
+\LabDSTcomment{R3.5}{P}{\Rlns{mechdesign}{fmechdesign}}
+{El diseño mecánico no tiene dimensiones, materiales, planos ni archivos CAD, y la carpeta cads/ está vacía. La vista explosionada no rotula las piezas. Dos frases parecen marcadores: “The module will be fixed to the OAK9 through the CAD parts and the fastening method” y “Its estimated mass is 2.5~Kg”, una masa poco probable para un Pico W, un magnetómetro y un soporte. Tampoco se da la distancia del magnetómetro a los motores, que es la principal mitigación de la perturbación magnética. El BOM no incluye el MPU6050, los tornillos, el gabinete ni el portavasos.}
+{Se agregó una mejor descripción del diseño mecánico y los archivos CAD se agregaron al repositorio.}
+\LabDSTcomment{R3.6}{P}{\Rln{oee}}
+{El OEE reportado no corresponde a sus factores: 0.9412×0.9333×0.985 = 0.865, es decir 86.5\%, no 76.13\%. Tampoco se dice de qué equipo es ese OEE. El modelo M/M/1 muestra que el cuello de botella es la preparación de la bebida ($\rho$ = 0.90), pero un robot que entrega no cambia esa tasa de servicio, así que el análisis de colas no justifica un estimador
+de rumbo.}
+{Se corrigió el porcentaje de OEE. Para justificar el estimador de rumbo se parte de mejorar el quality rate, ya que en la availability (preparación del cafe) nuestro robot no puede tener rol.}
+
+%-----------------------------------------------------------------
+\LabDSTreviewer{4}{D-Lab and state of the art}
+
+\LabDSTcomment{R4.1}{A}{}
+{No se entregó la carta de respuesta a las 39 observaciones del primer corte (R1.1–R1.7, R2.1–R2.11, R3.1–R3.11, R4.1–R4.10).}
+{Se realizó la carta de respuesta de este corte. La del segundo corte se realizó extemporaneamente.}
+\LabDSTcomment{R4.2}{P}{}
+{Data Availability dice “Sensor data, firmware, and CAD files are available in the project repository”, pero el repositorio SebassOR/Robocoffee-LABDST está vacío (consultado el 28 de octubre de 2026). La bitácora se declara como material suplementario, pero no viene en la entrega (documents/ está vacía). No hay ningún incremento construido.}
+{El github se ha actualizado con el contenido.}
+\LabDSTcomment{R4.3}{A}{Tabla \ref{tab:opportunities}}
+{El problema central, la deriva del rumbo, nunca se midió: el texto dice “the robot loses several degrees of orientation”. En la Tabla II, la columna “Evidence or measurement” contiene “Inifinite”, “5 cm” sin contexto, “Evaluated module capacity” y “Measured runtime per charge”, que describen mediciones pero no las reportan.}
+{Se puso el contexto y resultado de las pruebas.}
+\LabDSTcomment{R4.4}{P}{}
+{El primer corte trataba de una base estabilizadora de la bebida; este trata de un estimador de rumbo, y el cambio no se explica en ningún lado. Además, la sección de diseño mecánico describe un módulo con “the electronics and the coffee holder” y un portavasos intercambiable, que no aparece en la arquitectura, en el BOM ni en las especificaciones.}
+{Se explica en la carta de respuesta del segundo corte el cambio de diferenciador. Se desecho la idea de el portavasos intercambiable.}
+\LabDSTcomment{R4.5}{A}{Acknowledgment}
+{Acknowledgment está vacío. Los comentarios del .tex y del .bib están redactados como instrucciones de una herramienta de apoyo dirigidas al equipo: “No se inventaron datos experimentales” y “Entradas marcadas ‘VERIFICAR’ no se pudieron confirmar en una fuente”.}
+{Se declaro el uso de IA.}
+
+\end{document}
