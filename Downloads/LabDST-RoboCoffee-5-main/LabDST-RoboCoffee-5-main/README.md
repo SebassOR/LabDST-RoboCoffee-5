@@ -1,4 +1,10 @@
 # RoboCoffee-Intel Edison, ESP32, Raspberry pi pico
+Equipo de laboratorio de desarrollo de soluciones tecnológicas:
+  Luz Andrea Salgado Vidal
+  Emilio Cardona Estrada
+  José Sebastián González Ortega
+  Adolfo de Jesús Garay López 
+
 
 Librería Python para hablar directo con el robot OAK9 por TCP (sin pasar
 por `server/`). Pensada para experimentar con control, sensores y
